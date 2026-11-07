@@ -5,9 +5,9 @@
 The official implementation of the paper *"Frame-Level Pansori Mode Classification with Complementary Audio Representations"*.
 
 [**Paper**](#) &nbsp;|&nbsp;
-[**Demo**](#) &nbsp;|&nbsp;
+[**Demo**](https://michspark.github.io/pansori_demo/) &nbsp;|&nbsp;
 [**Data & Weights**](https://github.com/michspark/Pansori-Mode-Classification/releases)
-<!-- TODO(camera-ready): paper / arXiv / demo links -->
+<!-- TODO(camera-ready): paper / arXiv links -->
 
 [![Code License: MIT](https://img.shields.io/badge/code%20license-MIT-blue)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%E2%80%933.13-blue)](requirements.txt)
