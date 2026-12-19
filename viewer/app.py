@@ -6,7 +6,7 @@ Mel (original) + PESTO (pitch) + MIDI (ROSVOT) soft-voting ensemble.
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from paths import DATA_ROOT
+from paths import DATA_ROOT, checkpoint_dir
 import os, json, sys, math
 import numpy as np
 from pathlib import Path
@@ -22,9 +22,9 @@ MIDI_DIR  = DATA_ROOT / 'pansori_inf_midi/midi'
 CACHE_DIR = Path(__file__).parent / 'cache'
 CACHE_DIR.mkdir(exist_ok=True)
 
-MEL_CKPT  = ROOT / 'weights/frame/Mel_Original_Version/fold1_best_model.pt'
-PESTO_CKPT= ROOT / 'weights/frame/Pesto_Version/fold1_best_model.pt'
-MIDI_CKPT = ROOT / 'weights/midi/MIDI_Version/23-43-24/fold1_best_model.pt'
+MEL_CKPT  = checkpoint_dir('mel')   / 'fold1_best_model.pt'
+PESTO_CKPT= checkpoint_dir('pesto') / 'fold1_best_model.pt'
+MIDI_CKPT = checkpoint_dir('midi')  / 'fold1_best_model.pt'
 
 CLASS_NAMES = ['Unknown', '우조', '계면조', '아니리', '창조']
 

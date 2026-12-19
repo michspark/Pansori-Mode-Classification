@@ -2,16 +2,16 @@
 set -e
 
 # Usage:
-#   ./run_folds.sh                              # frame, mel_base, 10 folds
-#   ./run_folds.sh --config_path segment --config_name crepe_best
+#   ./run_folds.sh                              # frame, mel, 10 folds
+#   ./run_folds.sh --config_path segment --config_name pesto
 #   ./run_folds.sh --folds 5
-#   ./run_folds.sh --config_path frame --config_name pesto_best --folds 10 --sleep 10
+#   ./run_folds.sh --config_path frame --config_name pesto --folds 10 --sleep 10
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
 CONFIG_PATH="frame"
-CONFIG_NAME="chroma_base"
+CONFIG_NAME="mel"
 FOLDS=10
 SLEEP_SEC=5   # seconds to wait between folds for GPU memory to clear
 

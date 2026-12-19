@@ -1,3 +1,4 @@
+import os
 import models
 import losses
 import trainers
@@ -14,6 +15,11 @@ from torch.optim import Adam
 
 DEV = 'cuda' if torch.cuda.is_available() else 'cpu'
 
+# Every path in configs/ (data/Label, data/splits, weights/..., ../Pansori_Data)
+# is relative to the repo root, and hydra.run.dir is '.', so run from there no
+# matter where the script was launched.
+os.chdir(Path(__file__).resolve().parent)
+
 def set_seed(seed=42):
     random.seed(seed)
     np.random.seed(seed)
@@ -26,7 +32,7 @@ def set_seed(seed=42):
     print(f"Set Seed {seed}")
 
 
-@hydra.main(config_path="configs/frame", config_name="mel_base")
+@hydra.main(config_path="configs/frame", config_name="mel")
 def main(cfg):
     print(f"Dataset  : {cfg.dataset.name}")
     print(f"Model    : {cfg.model.name}")

@@ -16,7 +16,7 @@ Rows per column:
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from paths import DATA_ROOT, REPO_ROOT
+from paths import DATA_ROOT, REPO_ROOT, WEIGHTS_DIR
 
 import sys
 
@@ -101,29 +101,29 @@ SEGS = [
 # ── model checkpoint paths per fold ────────────────────────────────────────────
 def mel_ckpt(fold):
     dirs = {
-        7: REPO_MODE / 'weights/frame/Mel_Original_Song_Stratified/0424_1937_Audio_Original_Conv2DGRU_MelFrameDataset',
-        2: REPO_MODE / 'weights/frame/Mel_Original_Song_Stratified/0424_1851_Audio_Original_Conv2DGRU_MelFrameDataset',
+        7: WEIGHTS_DIR / 'frame/Mel_Original_Song_Stratified/0424_1937_Audio_Original_Conv2DGRU_MelFrameDataset',
+        2: WEIGHTS_DIR / 'frame/Mel_Original_Song_Stratified/0424_1851_Audio_Original_Conv2DGRU_MelFrameDataset',
     }
     return dirs[fold] / f'fold{fold}_best_model.pt', dirs[fold] / 'config.yaml'
 
 def pesto_ckpt(fold):
     dirs = {
-        7: REPO_MODE / 'weights/frame/Pesto_Song_Stratified/0424_2116_Audio_pesto_output_Conv1DGRU_PitchFrameDataset',
-        2: REPO_MODE / 'weights/frame/Pesto_Song_Stratified/0424_2050_Audio_pesto_output_Conv1DGRU_PitchFrameDataset',
+        7: WEIGHTS_DIR / 'frame/Pesto_Song_Stratified/0424_2116_Audio_pesto_output_Conv1DGRU_PitchFrameDataset',
+        2: WEIGHTS_DIR / 'frame/Pesto_Song_Stratified/0424_2050_Audio_pesto_output_Conv1DGRU_PitchFrameDataset',
     }
     return dirs[fold] / f'fold{fold}_best_model.pt', dirs[fold] / 'config.yaml'
 
 def cmert_ckpt(fold):
     dirs = {
-        7: REPO_MODE / 'weights/cmert/cmert_song_stratified/0426_0206_Audio_Original_CMERTClassifier_CMERTFrameDataset',
-        2: REPO_MODE / 'weights/cmert/cmert_song_stratified/0425_0758_Audio_Original_CMERTClassifier_CMERTFrameDataset',
+        7: WEIGHTS_DIR / 'cmert/cmert_song_stratified/0426_0206_Audio_Original_CMERTClassifier_CMERTFrameDataset',
+        2: WEIGHTS_DIR / 'cmert/cmert_song_stratified/0425_0758_Audio_Original_CMERTClassifier_CMERTFrameDataset',
     }
     return dirs[fold] / f'fold{fold}_best_model.pt', dirs[fold] / 'config.yaml'
 
 def midi_ckpt(fold):
     dirs = {
-        7: REPO_MODE / 'weights/midi/MIDI_Song_Stratified/22-43-41',
-        2: REPO_MODE / 'weights/midi/MIDI_Song_Stratified/22-03-32',
+        7: WEIGHTS_DIR / 'midi/MIDI_Song_Stratified/22-43-41',
+        2: WEIGHTS_DIR / 'midi/MIDI_Song_Stratified/22-03-32',
     }
     return dirs[fold] / f'fold{fold}_best_model.pt'
 

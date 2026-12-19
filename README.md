@@ -6,7 +6,7 @@ The official implementation of the paper *"Frame-Level Pansori Mode Classificati
 
 [**Paper**](#) &nbsp;|&nbsp;
 [**Demo**](https://michspark.github.io/pansori_demo/) &nbsp;|&nbsp;
-[**Data & Weights**](https://github.com/michspark/Pansori-Mode-Classification/releases)
+[**Weights**](https://github.com/michspark/Pansori-Mode-Classification/releases/tag/v1.0)
 <!-- TODO(camera-ready): paper / arXiv links -->
 
 [![Code License: MIT](https://img.shields.io/badge/code%20license-MIT-blue)](LICENSE)
@@ -14,31 +14,24 @@ The official implementation of the paper *"Frame-Level Pansori Mode Classificati
 <!-- TODO(camera-ready): arXiv badge -->
 
 The model labels every frame of a pansori recording with the mode (조) being
-sung, so mode-change boundaries fall out of the frame sequence rather than being
-predicted directly:
+sung, so mode changes fall out of the frame sequence rather than being predicted
+directly.
 
-* **One pipeline, seven input representations** — waveform-derived (mel, CQT,
-  chroma), pitch-contour (PESTO, CREPE), symbolic (transcribed-MIDI piano roll),
-  and self-supervised (CultureMERT-95M). Each is a single Hydra config over the
-  same `datasets.py` / `trainers.py` / `models/` stack, so representations are
-  compared under identical training, splits, and metrics.
-* **Cross-modality soft voting** — Streams run at different frame rates (mel
-  31.25 fps, PESTO 20 fps, MIDI 10 fps). The ensemble aligns each onto the
-  slowest by frame-averaged pooling before a weighted vote, which is why every
-  modality uses exact 30 s windows rather than content-aware boundaries.
+The default model is a **soft-voting ensemble of three representations**: a
+mel spectrogram of the original mix, a PESTO f0 contour, and a transcribed-MIDI
+piano roll. Each stream runs at its own frame rate (31.25 / 20 / 10 fps); the
+ensemble pools every stream onto the slowest one and averages the class
+probabilities.
 
-| Config | Dataset | Model | Input |
-|---|---|---|---|
-| `mel_base` | `MelFrameDataset` | `Conv2DGRU` | 40-bin mel spectrogram, 31.25 fps |
-| `cqt_base` | `CQTFrameDataset` | `Conv2DGRU` | CQT (nnAudio) |
-| `chroma_base` | `ChromaFrameDataset` | `Conv2DGRU` | chroma |
-| `pesto_best` | `PitchFrameDataset` | `Conv1DGRU` | PESTO f0 contour, 20 fps |
-| `crepe_best` | `PitchFrameDataset` | `Conv1DGRU` | CREPE f0 contour |
-| `midi` | `MidiFrameDataset` | `Conv2DGRU` | transcribed-MIDI piano roll, 128 bins @ 10 fps |
-| `cmert` | `CMERTFrameDataset` | `CMERTClassifier` | CultureMERT-95M features, 75 fps |
+| Representation | Key | Input | Model | Frame rate |
+|---|---|---|---|---|
+| Mel spectrogram, original mix | `mel` | `.wav` (original recording) | `Conv2DGRU` | 31.25 fps |
+| PESTO f0 contour | `pesto` | `.f0.csv` from PESTO | `Conv1DGRU` | 20 fps |
+| Transcribed MIDI | `midi` | `.mid` (piano roll, 128 bins) | `Conv2DGRU` | 10 fps |
+| Mel spectrogram, separated vocal | `mel_sep` | `.wav` (separated vocal stem) | `Conv2DGRU` | 31.25 fps |
+| CultureMERT-95M (layer 8) | `cmert` | `.wav` (original recording) | `CMERTClassifier` | 75 fps |
 
-`configs/segment/` holds segment-level variants (one label per 30 s window)
-trained with `SegmentTrainer`.
+The first three make up the ensemble. All five can also be run on their own.
 
 **Classes.** Five frame labels; 경드름 / 설렁제 / 평조 are folded into 우조, and
 `Unknown` is ignored by the loss (`ignore_index: 0`).
@@ -47,12 +40,11 @@ trained with `SegmentTrainer`.
 |---|---|---|---|---|---|
 | | Unknown | 우조 (ujo) | 계면조 (gyemyeonjo) | 아니리 (aniri) | 창조 (changjo) |
 
-The bundled annotations (`data/Label/`) cover **395 recordings / 3,667 labeled
-segments**.
-
 ---
 
-## Install
+## Quick start: run the ensemble on a recording
+
+### 1 · Install
 
 ```bash
 git clone https://github.com/michspark/Pansori-Mode-Classification.git
@@ -67,88 +59,164 @@ pip install -r requirements.txt \
 ```
 
 CPU-only: drop the `+cu118` suffixes from the `torch` / `torchaudio` /
-`torchvision` pins and install from PyPI normally.
+`torchvision` pins and install from PyPI normally. Tested with Python 3.10 and
+3.13, PyTorch 2.5.0 (CUDA 11.8).
 
-Tested with Python 3.10 and 3.13, PyTorch 2.5.0 (CUDA 11.8) on an NVIDIA RTX
-4090. `--config-name cmert` downloads `ntua-slp/CultureMERT-95M` from the Hugging
-Face Hub on first run.
+### 2 · Download the checkpoints
+
+```bash
+bash scripts/download_weights.sh            # mel + pesto + midi (the ensemble, ~150 MB)
+bash scripts/download_weights.sh all        # + mel_sep and cmert (~0.9 GB)
+```
+
+The script fetches the [GitHub Release](https://github.com/michspark/Pansori-Mode-Classification/releases/tag/v1.0)
+assets, checks their SHA-256, and unpacks them into `weights/`. Every script
+finds them there by default, from any working directory.
+
+### 3 · Prepare the three inputs
+
+Each modality reads a different file for the same song:
+
+| Flag | File | How it was made for the training corpus |
+|---|---|---|
+| `--mel` | the original recording (`.wav`/`.mp3`/`.flac`) | as is |
+| `--pesto` | f0 contour CSV with `frequency` + `confidence` columns at 100 Hz | [PESTO](https://github.com/SonyCSLParis/pesto) (`pesto vocals.wav`, default 10 ms step) on the separated vocal |
+| `--midi` | transcribed MIDI | [ROSVOT](https://github.com/RickyL-2000/ROSVOT) on the separated vocal |
+
+Vocals were separated with Demucs (`python -m demucs --two-stems=vocals song.wav`).
+The f0 contour is tonic-normalised inside the inference code, so a raw PESTO CSV
+works as is. `pesto-pitch` is in `requirements.txt`; Demucs and ROSVOT are not.
+
+### 4 · Run
+
+```bash
+python infer/infer_ensemble.py \
+    --mel song.wav --pesto song_vocal.f0.csv --midi song_vocal.mid
+```
+
+By default the given modalities are weighted equally (a plain average); set
+other weights with `--weights W_MEL W_PESTO W_MIDI`. Any subset of the three
+inputs works, and the weights renormalise over the ones given:
+
+```bash
+python infer/infer_ensemble.py --mel song.wav --midi song_vocal.mid
+```
+
+Output goes to `outputs/infer/<song>_ensemble.csv`, one row per frame at the
+slowest given modality's rate (10 fps when MIDI is given):
+`frame, time_sec, pred_id, pred_label`, plus a `prob_<class>` column for each
+class. The contiguous mode segments are also printed. `--keep_individual` also
+writes each modality's own CSV; `--out` changes the directory.
+
+To cut the sung stretches out of the frame predictions, see
+`infer/export_segments.py`.
 
 ---
 
-## Download data & weights
+## Per-modality inference
 
-**The audio corpus is not distributed with this repo** — only the annotations
-(`data/Label/label.{csv,json}`). Point `PANSORI_DATA_ROOT` at your copy:
+One script per representation, each defaulting to that representation's
+released version-split checkpoint:
+
+```bash
+python infer/infer_mel.py      song.wav             # mel, original mix
+python infer/infer_pesto.py    song_vocal.f0.csv    # PESTO f0
+python infer/infer_midi.py     song_vocal.mid       # transcribed MIDI
+python infer/infer_mel_sep.py  song_vocal.wav       # mel, separated vocal
+python infer/infer_cmert.py    song.wav             # CultureMERT (downloads the backbone on first run)
+```
+
+Each writes `outputs/infer/<song>_<rep>.csv` in the same schema as the ensemble.
+Inputs may be files or directories (searched recursively). Options shared by all
+scripts:
+
+| Option | Meaning |
+|---|---|
+| `--run_dir DIR` | use a different checkpoint, e.g. one you trained |
+| `--fold N` | pick fold *N* from a run directory with several folds |
+| `--out DIR` | output directory (default `outputs/infer`) |
+| `--device cpu` | force CPU |
+
+Every feature setting (sample rate, hop, window, f0 threshold, ...) is read from
+the `config.yaml` saved next to the checkpoint, never from defaults in the
+inference code. `python infer/_check_parity.py` asserts that the standalone
+feature extractors in `infer/features.py` match `datasets.py` numerically (it
+needs the corpus).
+
+---
+
+## Checkpoints
+
+`scripts/download_weights.sh <key ...>` fetches any of these. Each bundle holds
+the version-split model used for inference and the ten song-stratified fold
+models used for evaluation. Each run directory has `fold{N}_best_model.pt` next
+to the `config.yaml` it was trained with.
+
+| Key | Release asset | Version split (inference default) | Song-stratified (10 folds) |
+|---|---|---|---|
+| `mel` | `mel_weights.tar.gz` (9 MB) | `weights/frame/Mel_Original_Version` | `weights/frame/Mel_Original_Song_Stratified` |
+| `pesto` | `pesto_weights.tar.gz` (35 MB) | `weights/frame/Pesto_Version` | `weights/frame/Pesto_Song_Stratified` |
+| `midi` | `midi_weights.tar.gz` (97 MB) | `weights/midi/MIDI_Version/23-43-24` | `weights/midi/MIDI_Song_Stratified` |
+| `mel_sep` | `mel_sep_weights.tar.gz` (9 MB) | `weights/frame/Mel_Sep_Version` | `weights/frame/Mel_Sep_Stratified` |
+| `cmert` | `cmert_version_weights.tar.gz` (707 MB) | `weights/cmert/layer08_10k_version/...` | key `cmert_song_stratified`, two assets of 1.2 GB each |
+
+The default paths are defined in one place, `CHECKPOINTS` in `paths.py`.
+The MIDI checkpoints come from an earlier standalone repo and have no
+`config.yaml`; `configs/frame/midi.yaml` is used in its place.
+
+---
+
+## Paths and environment variables
+
+Nothing is tied to one machine. All repo-internal paths are resolved from the
+repository root, so scripts can be launched from any directory.
+
+| Variable | Default | Used for |
+|---|---|---|
+| `PANSORI_DATA_ROOT` | `../Pansori_Data` (sibling of the repo) | the audio corpus, for training and evaluation |
+| `PANSORI_WEIGHTS_DIR` | `<repo>/weights` | where checkpoints are downloaded to and read from |
+
+Relative paths given on the command line (`--run_dir weights/...`) are taken
+from the current directory if they exist there, and from the repo root
+otherwise.
+
+---
+
+## Evaluating on the corpus
+
+### Data
+
+**The audio corpus is not distributed with this repo.** The repo ships the
+annotations (`data/Label/label.{csv,json}`, 395 recordings / 3,667 labeled
+segments) and the split index files (`data/splits/`). Point
+`PANSORI_DATA_ROOT` at your copy of the corpus:
 
 ```bash
 export PANSORI_DATA_ROOT=/path/to/Pansori_Data
 ```
 
-It defaults to `../Pansori_Data`, a sibling of this checkout.
-
-### Pretrained weights
-
-All checkpoints are attached to
-[**GitHub Releases**](https://github.com/michspark/Pansori-Mode-Classification/releases/tag/v1.0),
-one asset per representation. Each bundle holds both the **version split**
-(single held-out fold) and the **song-stratified** 10-fold set, each as
-`fold{N}_best_model.pt` next to the `config.yaml` it was trained with — so a
-bundle is self-contained and needs nothing else to run inference.
-
-| Asset | Contains | Size |
-|---|---|---|
-| `mel_weights.tar.gz` | `Mel_Original_Version` + `Mel_Original_Song_Stratified` | 9 MB |
-| `mel_sep_weights.tar.gz` | `Mel_Sep_Version` + `Mel_Sep_Stratified` (source-separated) | 9 MB |
-| `pesto_weights.tar.gz` | `Pesto_Version` + `Pesto_Song_Stratified` | 35 MB |
-| `midi_weights.tar.gz` | `MIDI_Version` + `MIDI_Song_Stratified` | 97 MB |
-| `cmert_version_weights.tar.gz` | `layer08_10k_version` (CultureMERT, version split) | 707 MB |
-| `cmert_song_stratified_weights_part{1,2}.tar.gz` | `layer08_song_stratified`, split across two assets | 1.2 GB each |
-| `labels.tar.gz` | `data/Label/` annotations, also tracked in this repo | 236 KB |
-| `SHA256SUMS.txt` | checksums for the assets above | — |
-
-CultureMERT checkpoints are ~253 MB each because the backbone dominates, which
-is why its 10-fold set is split — a single GitHub Release asset is capped at
-2 GiB. No CQT, chroma or CREPE checkpoints exist; train those yourself with the
-matching config.
-
-Extract from the repository root — the archives already carry the `weights/...`
-prefix, so they land in the right place:
-
-```bash
-# pick whichever representations you need
-curl -LO https://github.com/michspark/Pansori-Mode-Classification/releases/download/v1.0/pesto_weights.tar.gz
-curl -LO https://github.com/michspark/Pansori-Mode-Classification/releases/download/v1.0/SHA256SUMS.txt
-
-sha256sum -c SHA256SUMS.txt --ignore-missing   # optional integrity check
-tar xzf pesto_weights.tar.gz                   # -> weights/frame/Pesto_{Version,Song_Stratified}/
-```
-
-Then run inference straight away — `infer/` defaults to the version-split
-checkpoint of each representation:
-
-```bash
-python infer/infer_pesto.py your_contour.f0.csv --out out/
-```
-
-Rebuild the bundles at any time with `bash scripts/make_release_bundles.sh`;
-it excludes periodic snapshots, posteriorgram PNGs and W&B caches, and warns if
-any asset would exceed the 2 GiB limit.
-
-### Corpus
-
-Expected corpus layout:
-
 ```
 Pansori_Data/
-├── Audio/                  wav, source-separated vocal, 16 kHz   (mel)
-├── Audio_Original/         wav, unseparated                      (cqt, chroma, cmert)
-├── Audio_pesto_output/     PESTO f0 CSVs, one per recording      (pesto)
-├── crepe/                  CREPE f0 CSVs, one per recording      (crepe)
-├── rosvot_midi/            transcribed .mid, one per recording   (midi)
+├── Audio_Original/         wav, original mix                (mel, cmert)
+├── Audio/                  wav, Demucs-separated vocal      (mel_sep)
+├── Audio_pesto_output/     PESTO f0 CSVs, one per recording (pesto)
+└── rosvot_midi/            ROSVOT .mid, one per recording   (midi)
+```
+
+```
+data/splits/
 ├── pansori_version_split/  train.txt / val.txt / test.txt        (selection: Version)
 ├── song_stratified/        ch_1.txt, ch_2.txt, hb_1.txt, ...     (selection: SongStratified)
 └── pansori_random_fold/    fold_01.txt .. fold_10.txt            (selection: SharedFold)
 ```
+
+**Which recordings are used.** `data/Label/label.csv` lists every annotated
+recording (`hash_key`, `filename` = `<track>-<singer>-<piece>`, duration and
+segment labels). Each split file has one recording per line
+(`<hash_key>-<track>-<singer>-<piece>`), so it shows exactly which recordings
+go into train, val and test. [`docs/version_split.txt`](docs/version_split.txt)
+and [`docs/song_stratified.txt`](docs/song_stratified.txt) give the same lists
+in readable form, grouped by split and fold.
 
 **Filename convention matters.** Every audio, contour, and MIDI file must begin
 with the `hash_key` from `data/Label/label.csv`, followed by `-`:
@@ -159,228 +227,148 @@ with the `hash_key` from `data/Label/label.csv`, followed by `-`:
 ```
 
 Every loader keys off `filename.split("-")[0]`, so a file whose name does not
-start with a known hash is **silently skipped** — a whole directory named the
+start with a known hash is **silently skipped**: a whole directory named the
 wrong way loads as zero rows rather than raising.
 `preproc/add_hash_to_filenames.py` assigns these prefixes;
 `preproc/downsample.py` resamples to 16 kHz and `preproc/make_pitch_shift.py`
 builds the augmentation corpus.
 
-Checkpoint ↔ split mapping. Every checkpoint is named
-`fold{N}_best_model.pt` and sits next to the `config.yaml` it was trained with,
-so a directory is self-describing:
+Evaluation scripts load a checkpoint's `config.yaml` through
+`paths.load_run_config()`, which re-roots its data, label and split paths onto
+`PANSORI_DATA_ROOT` and this repo. The saved paths are those of the training
+machine.
 
-| Checkpoint dir | Representation | Folds |
-|---|---|---|
-| `weights/frame/Mel_Original_Version` | mel (unseparated) | 1 (version split) |
-| `weights/frame/Mel_Original_Song_Stratified` | mel (unseparated) | 10 |
-| `weights/frame/Mel_Sep_Version`, `Mel_Sep_Stratified` | mel (source-separated) | 1 / 10 |
-| `weights/frame/Pesto_Version`, `Pesto_Song_Stratified` | PESTO f0 | 1 / 10 |
-| `weights/midi/MIDI_Version`, `MIDI_Song_Stratified` | transcribed MIDI | 1 / 10 |
-| `weights/cmert/layer08_song_stratified` | CultureMERT (layer 8) | 10 |
-| `weights/cmert/layer08_10k_version` | CultureMERT (layer 8) | 1 (version split) |
+"Test" throughout this repo means the **Version Test (VT) split**, not software
+tests. Split membership and what each protocol holds out:
+[`docs/splits.md`](docs/splits.md).
 
-All ten folds are kept for every song-stratified representation:
-`pooled_eval_song_stratified.py`, `run_vt_accuracy.py` and the ensemble scripts
-each load fold *k*'s model to score fold *k*'s test set, so a partial set would
-silently change the reported numbers.
+### Ensemble (mel + PESTO + MIDI)
 
-Periodic mid-training snapshots (`*_iter.pt`, `step*.pt`) and posteriorgram PNGs
-are not distributed — they are regenerable from the checkpoints. The
-`fold{N}_posteriorgrams/test_results.csv` files are kept, because
-`pooled_eval_song_stratified.py` reads the test-song membership from them.
+```bash
+# version split: prints the ensemble and each modality alone
+# (masked accuracy, per-class accuracy, macro / per-class F1); equal weights by default
+python scripts/ensemble/ensemble_vt_mel_pesto_midi.py
+
+# trying other weights: choose them on the validation split, report test once
+python scripts/ensemble/ensemble_vt_mel_pesto_midi.py --split val --weights 0.4 0.2 0.4
+
+# song-stratified 10-fold: fold k's models score fold k's test set
+python scripts/ensemble/ensemble_inference_song_stratified.py
+python scripts/ensemble/ensemble_inference_song_stratified.py --folds 1 2 3 --no_posteriors
+```
+
+The two scripts take `--weights` in different orders: the version-split script
+uses mel, PESTO, MIDI, while the song-stratified one uses mel, MIDI, PESTO.
+Song-stratified results are written to `outputs/ensemble_song_stratified/`
+(per-fold metrics, segment CSVs, VT frame predictions, a text summary).
+
+### Single modality
+
+```bash
+# version split: re-run evaluate_test() from a checkpoint
+python scripts/eval/run_test_only.py --model_dir weights/frame/Mel_Original_Version
+python scripts/eval/run_test_only.py --model_dir weights/frame/Pesto_Version
+python scripts/eval/run_test_only.py --model_dir weights/frame/Mel_Sep_Version
+
+# song-stratified: VT frame accuracy, VT F1, and pooled 10-fold metrics
+python scripts/eval/run_vt_accuracy.py         --strat_dir weights/frame/Mel_Sep_Stratified
+python scripts/eval/run_song_strat_vt_f1.py    --strat_dir weights/frame/Pesto_Song_Stratified
+python scripts/eval/pooled_eval_song_stratified.py --strat_dir weights/cmert/layer08_song_stratified
+```
+
+`ensemble_vt_mel_pesto_midi.py` already reports mel, PESTO and MIDI alone on the
+version split. MIDI is not covered by the `scripts/eval/` scripts, because its
+checkpoints lack the `config.yaml` they load.
 
 ---
 
-## Reproducing the paper
+## Training
 
-### 1 · Train
-
-Run from the repo root; `hydra.run.dir` is `.`, so relative paths resolve.
+Run `train.py` with one config per representation. It switches to the repo
+root itself, so the relative paths in `configs/` resolve wherever it is
+launched from.
 
 ```bash
-python train.py --config-name mel_base        # mel
-python train.py --config-name cqt_base        # CQT
-python train.py --config-name chroma_base     # chroma
-python train.py --config-name pesto_best      # PESTO pitch
-python train.py --config-name crepe_best      # CREPE pitch
-python train.py --config-name midi            # transcribed MIDI piano roll
-python train.py --config-name cmert           # CultureMERT
+python train.py --config-name mel       # mel, original mix   (Audio_Original/)
+python train.py --config-name mel_sep   # mel, separated vocal (Audio/)
+python train.py --config-name pesto     # PESTO f0             (Audio_pesto_output/)
+python train.py --config-name midi      # MIDI piano roll      (rosvot_midi/)
+python train.py --config-name cmert     # CultureMERT          (Audio_Original/)
 
-# segment-level instead of frame-level
-python train.py --config-path configs/segment --config-name mel_base
+# segment-level variants (one label per 30 s window)
+python train.py --config-path configs/segment --config-name pesto
 ```
 
-- CLI dotted overrides take precedence over the YAML files; see `configs/` for
-  the full set of knobs, e.g.
-  `python train.py --config-name mel_base train.num_iterations=5000 train.target_folds=[1,2]`.
+- CLI dotted overrides take precedence over the YAML files, e.g.
+  `python train.py --config-name mel train.num_iterations=5000 train.target_folds=[1]`.
 - Checkpoints and the resolved `config.yaml` land in
-  `weights/frame/<MMDD_HHMM>_<data>_<model>_<dataset>/`.
+  `weights/<frame|cmert>/<MMDD_HHMM>_<data>_<model>_<dataset>/`. Pass that
+  directory to any `infer/` script with `--run_dir`.
 - W&B is on by default; `WANDB_MODE=disabled` turns it off.
+- `--config-name cmert` downloads `ntua-slp/CultureMERT-95M` from the Hugging
+  Face Hub on first run.
 
-**Cross-validation strategies** — set `train.selection`:
+**Cross-validation strategy:** set `train.selection`.
 
 | Value | Split source |
 |---|---|
-| `Version` | `version_split_dir` — held-out **Version Test (VT)** set: different recordings of the same pieces |
-| `SongStratified` | `song_stratified_dir` — 10 folds stratified by song; no song spans train and test |
-| `SharedFold` | `shared_fold_dir` — fixed 10-fold split shared across modalities so results are comparable |
+| `Version` | `data/splits/pansori_version_split`: held-out **Version Test** set, i.e. different recordings of the same pieces |
+| `SongStratified` | `data/splits/song_stratified`: 10 folds stratified by song; no song spans train and test |
+| `SharedFold` | `data/splits/pansori_random_fold`: fixed 10-fold split shared across modalities |
 | `KFold` | k-fold over hash keys, computed in-process |
 | `RandomSplit` | single random train/val/test split |
-| `Artist` | needs `data/Stratify/stratify.csv`, **not included** (path hardcoded at `trainers.py:242`) |
-
-Fold membership, per-fold counts and what each protocol actually holds out:
-[`docs/splits.md`](docs/splits.md).
 
 Batch drivers:
 
 ```bash
-bash scripts/run/run_folds.sh              # loop folds for one config
-bash scripts/run/run_song_stratified.sh    # full song-stratified sweep
-bash scripts/run/run_all_modalities.sh     # every modality end to end
-bash scripts/run/run_layer_ablation.sh     # CultureMERT layer 1..12 ablation
+bash scripts/run/run_song_stratified.sh --config_name pesto   # all 10 song-stratified folds
+bash scripts/run/run_all_modalities.sh                        # all five representations
+bash scripts/run/run_layer_ablation.sh                        # CultureMERT layer 1..12 ablation
 ```
 
-### 2 · Evaluate a single model
+---
 
-"Test" throughout this repo means the **Version Test data split**, not software
-tests; there is no test suite.
+## Other tools
 
-```bash
-# re-run evaluate_test() from a saved checkpoint + config
-python scripts/eval/run_test_only.py --model_dir weights/frame/Mel_Original_Version --fold 1
+- **Figures:** `python scripts/figures/make_example_figure.py` and
+  `make_pattern_figure.py`. They need the checkpoints and read audio from
+  `$PANSORI_DATA_ROOT/Audio_Original`.
+- **Viewer:** `bash viewer/run.sh` serves a FastAPI posteriorgram browser for
+  ensemble predictions on `http://localhost:7861`. It reads audio, f0 and MIDI
+  from `$PANSORI_DATA_ROOT/pansori_inf_{separated,f0,midi}`.
+  `TUNNEL=1 bash viewer/run.sh` also exposes it publicly through a Cloudflare
+  Tunnel, together with the audio it serves.
+- **Release bundles:** `bash scripts/make_release_bundles.sh` rebuilds the
+  release assets from `weights/`.
 
-# frame-level masked accuracy on VT (Unknown excluded), overall + per class
-python scripts/eval/run_vt_accuracy.py --strat_dir weights/frame/Mel_Original_Song_Stratified
-
-# pool all 10 folds' frames, then score once (not a mean of fold means)
-python scripts/eval/pooled_eval_song_stratified.py --strat_dir weights/frame/Mel_Original_Song_Stratified
-```
-
-`scripts/eval/` also holds `run_song_strat_vt_f1.py` (VT F1 across folds),
-`version_test_stats.py` (GT-present summary stats), and
-`aggregate_layer_ablation.py` (collects layer-ablation runs from `wandb/`).
-
-### 3 · Ensembles
-
-```bash
-# song-stratified 10-fold, Mel + PESTO + MIDI
-python scripts/ensemble/ensemble_inference_song_stratified.py
-python scripts/ensemble/ensemble_inference_song_stratified.py --folds 1 2 3 --no_posteriors
-python scripts/ensemble/ensemble_inference_song_stratified.py --no_midi
-python scripts/ensemble/ensemble_inference_song_stratified.py --weights 0.35 0.35 0.30
-
-# version-test split, Mel + PESTO + MIDI (weight order: Mel PESTO MIDI)
-python scripts/ensemble/ensemble_vt_mel_pesto_midi.py --weights 0.4 0.2 0.4
-# your own Version runs: pick weights on val, report test once
-python scripts/ensemble/ensemble_vt_mel_pesto_midi.py --split val \
-    --mel_dir weights/version_retrain/mel --pesto_dir weights/version_retrain/pesto \
-    --midi_dir weights/version_retrain/midi --weights 0.4 0.2 0.4
-```
-
-Results are written to `outputs/ensemble_song_stratified/` as per-fold metrics,
-segment CSVs, VT frame predictions, and a text summary. The version-split
-script prints its results (ensemble plus each modality alone) instead of writing
-files. Its `--*_dir` flags take a run dir or a `dir.save_dir` parent holding
-exactly one run, and refuse checkpoints not trained with `train.selection=Version`.
-
-### 4 · Inference on your own recordings
-
-`infer/` runs a trained model on arbitrary files — no corpus, label CSV, or split
-index needed. One script per representation, plus an ensemble:
-
-```bash
-python infer/infer_mel.py    song.wav          # mel
-python infer/infer_pesto.py  song.f0.csv       # PESTO f0 contour
-python infer/infer_midi.py   song.mid          # transcribed MIDI
-python infer/infer_cmert.py  song.wav          # CultureMERT
-python infer/infer_cqt.py  /  infer_chroma.py  /  infer_crepe.py
-
-# soft-voting ensemble; pass whichever modalities you have
-python infer/infer_ensemble.py \
-    --mel song.wav --pesto song.f0.csv --midi song.mid \
-    --weights 0.4 0.2 0.4
-```
-
-Each writes one row per frame — `frame, time_sec, pred_id, pred_label,` and a
-probability per class — and prints the contiguous mode segments. Directories are
-accepted and recursed. `--run_dir` selects a different checkpoint, `--fold` a
-different fold.
-
-**Working from pitch contours?** `infer_pesto.py` takes a PESTO/CREPE CSV
-(`frequency` + `confidence` at 100 Hz) directly, and the checkpoint is 3.4 MB.
-Tonic normalisation is applied inside, so a raw contour file works as-is.
-
-Two properties make this safe to point at a checkpoint you did not train:
-
-- Every feature setting is read from the checkpoint's own `config.yaml`, never
-  from a default in the inference code. This is not cosmetic — the PESTO runs
-  here were trained with `threshold: 0.0` while `PitchDataset` defaults to `0.8`,
-  and hardcoding the default would silently feed the model a differently
-  normalised contour.
-- `infer/_check_parity.py` asserts the standalone feature extractors are
-  numerically identical to `datasets.py` (all six currently match to 0.0):
-
-```bash
-python infer/_check_parity.py
-```
-
-### 5 · Figures
-
-```bash
-python scripts/figures/make_example_figure.py       # example_figure.{png,pdf}
-python scripts/figures/make_pattern_figure.py       # pattern_figure.{png,pdf}
-```
-
-Figure scripts need trained checkpoints under `weights/` and read their audio
-from `$PANSORI_DATA_ROOT/Audio_Original`.
-
-### 6 · Viewer
-
-A FastAPI posteriorgram browser for ensemble predictions:
-
-```bash
-bash viewer/run.sh              # http://localhost:7861
-TUNNEL=1 bash viewer/run.sh     # also expose publicly via Cloudflare Tunnel
-```
-
-`TUNNEL` is opt-in — it publishes the viewer and the audio it serves to a public
-URL.
 ---
 
 ## Directory layout
 
 ```
-train.py                  # single Hydra training entry point
-datasets.py               # one dataset class per input representation
+train.py                  # Hydra training entry point
+datasets.py               # one dataset class per representation
 trainers.py               # FrameTrainer / SegmentTrainer: CV splits, eval, W&B
 losses.py                 # FocalLoss (alpha=1, gamma=0 reduces to cross-entropy)
-paths.py                  # resolves PANSORI_DATA_ROOT
-models/
-    Conv2DGRU.py          # Conv2DGRU / SegConv2DGRU  (mel, CQT, chroma, MIDI)
-    Conv1DGRU.py          # Conv1DGRU / SegConv1DGRU  (PESTO, CREPE)
-    CMERT_classifier.py   # CultureMERT-95M classifier heads
-    modules.py            # Conv1DBlock / Conv2DBlock
-    model_utils.py        # conv parameter planning
-configs/
-    frame/                # frame-level configs, one per representation
-    segment/              # segment-level variants
-preproc/                  # corpus preparation (downsample, pitch shift, hash naming)
+paths.py                  # PANSORI_DATA_ROOT / PANSORI_WEIGHTS_DIR, checkpoint registry
+models/                   # Conv2DGRU, Conv1DGRU, CMERTClassifier
+configs/frame/            # mel, mel_sep, pesto, midi, cmert
+configs/segment/          # segment-level mel_sep, pesto
+infer/                    # inference on your own files (ensemble + per modality)
 scripts/
-    eval/                 # evaluation on saved checkpoints
-    ensemble/             # cross-modality soft voting
-    figures/              # paper figure generation
-    run/                  # batch drivers for the above
+    download_weights.sh   # fetch release checkpoints into weights/
+    eval/                 # evaluation of saved checkpoints on the corpus
+    ensemble/             # cross-modality soft voting on the corpus
+    figures/              # paper figures
+    run/                  # batch training / ensemble drivers
+preproc/                  # corpus preparation (downsample, pitch shift, hash naming)
 viewer/                   # FastAPI posteriorgram viewer
 notebooks/                # exploratory notebooks
-data/Label/               # annotations (the only data shipped here)
+data/Label/               # annotations
+data/splits/              # split index files
 
 weights/                  # checkpoints (gitignored)
-    frame/                # per-modality runs
-    midi/                 # MIDI runs inherited from the merged repo
-outputs/                  # per-run CSV / NPZ / summaries (gitignored)
-wandb/                    # experiment artifacts (gitignored)
-
-requirements.txt          # pip environment
+outputs/                  # inference and evaluation outputs (gitignored)
 ```
 
 ---

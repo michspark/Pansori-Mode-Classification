@@ -8,16 +8,16 @@ cd "$REPO_ROOT"
 
 
 # Usage:
-#   ./run_song_stratified.sh                                        # frame, mel_base, all 10 folds
-#   ./run_song_stratified.sh --config_name pesto_best               # Pesto, all 10 folds
-#   ./run_song_stratified.sh --config_name mel_base                 # Mel Original, all 10 folds
-#   ./run_song_stratified.sh --config_path segment --config_name crepe_best
+#   ./run_song_stratified.sh                                        # frame, mel (original mix), all 10 folds
+#   ./run_song_stratified.sh --config_name pesto                    # PESTO, all 10 folds
+#   ./run_song_stratified.sh --config_name mel_sep                  # mel (separated vocal), all 10 folds
+#   ./run_song_stratified.sh --config_path segment --config_name pesto
 #   ./run_song_stratified.sh --folds ch_1v2t,sg_2v1t               # run only specific folds by name
 #   ./run_song_stratified.sh --sleep 10
 
 CONFIG_PATH="frame"
-CONFIG_NAME="mel_base"
-FOLD_DIR="$PANSORI_DATA_ROOT/song_stratified"
+CONFIG_NAME="mel"
+FOLD_DIR="data/splits/song_stratified"
 TARGET_FOLDS=""   # e.g. "ch_1v2t,sg_1v2t" — empty means all
 SLEEP_SEC=5
 VT_OUT_DIR=""     # set after arg parsing so CONFIG_NAME is resolved first

@@ -17,19 +17,18 @@ Mel, MIDI, Pesto와 다름).
 Version split으로 학습되지 않은 config(train.selection != Version)는 거부한다.
 
 Usage:
-    cd /path/to/PansoriModeChangeDetection
     python scripts/ensemble/ensemble_vt_mel_pesto_midi.py
     python scripts/ensemble/ensemble_vt_mel_pesto_midi.py --weights 0.4 0.2 0.4
     # 새로 학습한 모델; weight는 val에서 고르고 test는 한 번만
     python scripts/ensemble/ensemble_vt_mel_pesto_midi.py --split val \\
-        --mel_dir weights/version_retrain/mel --pesto_dir weights/version_retrain/pesto \\
-        --midi_dir weights/version_retrain/midi --weights 0.4 0.2 0.4
+        --mel_dir weights/frame/<mel_run> --pesto_dir weights/frame/<pesto_run> \\
+        --midi_dir weights/frame/<midi_run> --weights 0.4 0.2 0.4
 """
 
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from paths import DATA_ROOT, REPO_ROOT
+from paths import REPO_ROOT, SPLITS_DIR, checkpoint_dir, load_run_config, resolve_repo_path
 
 import os
 os.environ['WANDB_MODE'] = 'disabled'
@@ -50,11 +49,11 @@ sys.path.insert(0, str(REPO_FRAME))
 import models as frame_models
 import datasets as frame_datasets
 
-MEL_DIR   = REPO_FRAME / 'weights/frame/Mel_Original_Version'
-PESTO_DIR = REPO_FRAME / 'weights/frame/Pesto_Version'
-MIDI_DIR  = REPO_FRAME / 'weights/midi/MIDI_Version/23-43-24'
+MEL_DIR   = checkpoint_dir('mel')
+PESTO_DIR = checkpoint_dir('pesto')
+MIDI_DIR  = checkpoint_dir('midi')
 
-VERSION_SPLIT = DATA_ROOT / 'pansori_version_split'
+VERSION_SPLIT = SPLITS_DIR / 'pansori_version_split'
 
 CLASS_NAMES = {1: '우조', 2: '계면조', 3: '아니리', 4: '창조'}
 IGNORE_IDX  = 0
@@ -107,7 +106,7 @@ def check_version_split(cfg, model_dir: Path):
 
 
 def load_frame_model(model_dir: Path, device: str):
-    cfg = OmegaConf.load(model_dir / 'config.yaml')
+    cfg = load_run_config(model_dir / 'config.yaml')
     check_version_split(cfg, model_dir)
     model_class = getattr(frame_models, cfg.model.name)
     model = model_class(cfg.model.params).to(device)
@@ -252,9 +251,9 @@ def main():
     print(f"Version {args.split} songs: {len(set(test_hashes))}\n")
 
     # Models
-    mel_dir   = resolve_run_dir(args.mel_dir)
-    pesto_dir = resolve_run_dir(args.pesto_dir)
-    midi_dir  = resolve_run_dir(args.midi_dir)
+    mel_dir   = resolve_run_dir(resolve_repo_path(args.mel_dir))
+    pesto_dir = resolve_run_dir(resolve_repo_path(args.pesto_dir))
+    midi_dir  = resolve_run_dir(resolve_repo_path(args.midi_dir))
     print("Loading models...")
     mel_model,   mel_cfg   = load_frame_model(mel_dir,   DEV)
     pesto_model, pesto_cfg = load_frame_model(pesto_dir, DEV)

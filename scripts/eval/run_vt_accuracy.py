@@ -24,13 +24,13 @@ from torch.utils.data import DataLoader
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from paths import DATA_ROOT, REPO_ROOT
+from paths import SPLITS_DIR, checkpoint_dir, load_run_config, resolve_repo_path
 import models
 import datasets
 
 DEV = 'cuda' if torch.cuda.is_available() else 'cpu'
 
-VT_FILE = DATA_ROOT / 'pansori_version_split/test.txt'
+VT_FILE = SPLITS_DIR / 'pansori_version_split/test.txt'
 
 # label_map 상 실제 존재하는 class index → 이름
 # Unknown=0, 우조계열=1, 계면조=2, 아니리=3, 창조=4
@@ -121,7 +121,7 @@ def process_strat_dir(strat_dir: Path, vt_hashes: set):
         print(f"  No run dirs found in {strat_dir}")
         return None
 
-    cfg = OmegaConf.load(run_dirs[0] / "config.yaml")
+    cfg = load_run_config(run_dirs[0] / "config.yaml")
     dataset_class = getattr(datasets, cfg.dataset.name)
     dataset_params = OmegaConf.to_container(cfg.dataset.params)
     dataset = dataset_class(**cfg.data, **dataset_params)
@@ -171,14 +171,13 @@ def process_strat_dir(strat_dir: Path, vt_hashes: set):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--strat_dir', type=str,
-                        default='weights/frame/Mel_Original_Song_Stratified')
+                        default=str(checkpoint_dir('mel', 'song_stratified')))
     args = parser.parse_args()
 
     vt_hashes = load_vt_hashes()
     print(f"Version test songs: {len(vt_hashes)}\n")
 
-    base = REPO_ROOT
-    strat_dir = base / args.strat_dir
+    strat_dir = resolve_repo_path(args.strat_dir)
 
     print(f"{'='*60}")
     print(f"Model dir: {strat_dir}")

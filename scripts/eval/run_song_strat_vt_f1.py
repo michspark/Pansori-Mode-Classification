@@ -5,15 +5,11 @@ Song Stratified 모델들에서 Version Test 18곡의 frame-level F1을 계산�
 전체 fold 예측을 concat해 frame-level F1 계산 (wandb 방식과 동일).
 
 Usage:
-    cd /path/to/PansoriModeChangeDetection
-
-    # 특정 feature type
-    python scripts/eval/run_song_strat_vt_f1.py --strat_dir weights/frame/0411MelSongStrat
-    python scripts/eval/run_song_strat_vt_f1.py --strat_dir weights/frame/0411MelOriginalSongStrat
-    python scripts/eval/run_song_strat_vt_f1.py --strat_dir weights/frame/0411_CQT_SongStrat
-    python scripts/eval/run_song_strat_vt_f1.py --strat_dir weights/frame/0411ChromaSongStrat
-    python scripts/eval/run_song_strat_vt_f1.py --strat_dir weights/frame/0411_Pesto_SongStrat
-    python scripts/eval/run_song_strat_vt_f1.py --strat_dir weights/cmert
+    # 특정 representation
+    python scripts/eval/run_song_strat_vt_f1.py --strat_dir weights/frame/Mel_Original_Song_Stratified
+    python scripts/eval/run_song_strat_vt_f1.py --strat_dir weights/frame/Mel_Sep_Stratified
+    python scripts/eval/run_song_strat_vt_f1.py --strat_dir weights/frame/Pesto_Song_Stratified
+    python scripts/eval/run_song_strat_vt_f1.py --strat_dir weights/cmert/layer08_song_stratified
 
     # 전체 한 번에
     python scripts/eval/run_song_strat_vt_f1.py --all
@@ -37,7 +33,7 @@ from sklearn.metrics import f1_score
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from paths import DATA_ROOT, REPO_ROOT
+from paths import SPLITS_DIR, checkpoint_dir, load_run_config, resolve_repo_path
 import models
 import losses
 import trainers
@@ -45,15 +41,15 @@ import datasets
 
 DEV = 'cuda' if torch.cuda.is_available() else 'cpu'
 
-VT_FILE = DATA_ROOT / 'pansori_version_split/test.txt'
+VT_FILE = SPLITS_DIR / 'pansori_version_split/test.txt'
 
+# MIDI is not listed: its song-stratified runs come from the old MIDI repo and
+# carry .hydra/config.yaml instead of the config.yaml these scripts load.
 STRAT_DIRS = {
-    "Mel (sep)":  "weights/frame/0411MelSongStrat",
-    "Mel (orig)": "weights/frame/0411MelOriginalSongStrat",
-    "CQT":        "weights/frame/0411_CQT_SongStrat",
-    "Chroma":     "weights/frame/0411ChromaSongStrat",
-    "Pesto":      "weights/frame/0411_Pesto_SongStrat",
-    "CMERT":      "weights/cmert",
+    "Mel (orig)": checkpoint_dir('mel', 'song_stratified'),
+    "Mel (sep)":  checkpoint_dir('mel_sep', 'song_stratified'),
+    "Pesto":      checkpoint_dir('pesto', 'song_stratified'),
+    "CMERT":      checkpoint_dir('cmert', 'song_stratified'),
 }
 
 CLASSES = ["우조", "계면조", "아니리", "창조"]
@@ -144,7 +140,7 @@ def process_strat_dir(strat_dir: Path, vt_hashes: set):
         return None
 
     # 첫 번째 run dir에서 config/dataset 로드 (모든 fold 동일한 dataset config)
-    cfg = OmegaConf.load(run_dirs[0] / "config.yaml")
+    cfg = load_run_config(run_dirs[0] / "config.yaml")
     dataset_class = getattr(datasets, cfg.dataset.name)
     dataset_params = OmegaConf.to_container(cfg.dataset.params)
     dataset = dataset_class(**cfg.data, **dataset_params)
@@ -200,13 +196,13 @@ def main():
     vt_hashes = load_vt_hashes()
     print(f"Version test songs: {len(vt_hashes)}\n")
 
-    base = REPO_ROOT
-
     if args.all:
-        targets = {name: base / path for name, path in STRAT_DIRS.items()}
+        targets = dict(STRAT_DIRS)
     else:
+        if not args.strat_dir:
+            parser.error('pass --strat_dir DIR or --all')
         # Find feature name from path
-        strat_path = Path(args.strat_dir)
+        strat_path = resolve_repo_path(args.strat_dir)
         name = next((k for k, v in STRAT_DIRS.items() if Path(v).name == strat_path.name), strat_path.name)
         targets = {name: strat_path}
 

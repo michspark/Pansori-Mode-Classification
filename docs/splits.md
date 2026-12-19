@@ -3,9 +3,9 @@
 This repo trains and evaluates under two split protocols: the **version split**
 (`selection: Version`) and the **song-stratified 10-fold** set
 (`selection: SongStratified`). Both are driven by plain text index files that
-live in the corpus root (`$PANSORI_DATA_ROOT`, default `../Pansori_Data/`), not
-in this repository — the repo only holds the code that reads them
-(`trainers.py:201` `init_selection`) and the labels under `data/Label/`.
+ship with this repository under `data/splits/`, read by `init_selection` in
+`trainers.py`. The audio they index lives in the corpus root
+(`$PANSORI_DATA_ROOT`).
 
 Every index line starts with the 8-hex-char `hash_key` of a recording; loaders
 key off `filename.split("-")[0]`. Keys not present in the current
@@ -13,7 +13,7 @@ key off `filename.split("-")[0]`. Keys not present in the current
 lower than the raw line counts below (mel/pesto/midi cover different subsets).
 
 ```
-$PANSORI_DATA_ROOT/
+data/splits/
 ├── pansori_version_split/   train.txt (347) / val.txt (31) / test.txt (18)
 ├── song_stratified/         ch_{1,2}.txt hb_{1,2}.txt jb_{1,2}.txt
 │                            sc_{1,2}.txt sg_{1,2}.txt  +  version_test.txt (18)
@@ -28,7 +28,7 @@ $PANSORI_DATA_ROOT/
 of a 대목 it has already heard*? Test recordings are different performances of
 pieces that also appear in training, sung by different 명창.
 
-- Config: `train.version_split_dir: "${paths.data_root}/pansori_version_split"`
+- Config: `train.version_split_dir: "data/splits/pansori_version_split"`
 - Files: `train.txt` / `val.txt` / `test.txt`
 - One fold only; `fold_names = ['version']`.
 
@@ -83,7 +83,7 @@ song-level generalization claim. That claim is what split 2 is for.
 The five pansori 바탕 are the stratification unit; a held-out 바탕 contributes
 nothing to training in its folds.
 
-- Config: `train.song_stratified_dir: "${paths.data_root}/song_stratified"`
+- Config: `train.song_stratified_dir: "data/splits/song_stratified"`
 - Files: `<genre>_1.txt`, `<genre>_2.txt` — each 바탕's recordings pre-split into
   two halves.
 
@@ -161,13 +161,13 @@ each is tested exactly once per sweep.
 ## Reproducing these numbers
 
 Both listings were generated from the index files and `data/Label/label.csv`.
-To check them against your copy of the corpus:
+To check them:
 
 ```bash
 # what each index file contains
-wc -l $PANSORI_DATA_ROOT/pansori_version_split/*.txt
-wc -l $PANSORI_DATA_ROOT/song_stratified/*.txt
+wc -l data/splits/pansori_version_split/*.txt
+wc -l data/splits/song_stratified/*.txt
 
 # fold membership as the trainer sees it (after data_dir filtering)
-python train.py --config configs/frame/mel_base.yaml   # prints per-fold counts at startup
+python train.py --config-name mel   # prints per-fold counts at startup
 ```

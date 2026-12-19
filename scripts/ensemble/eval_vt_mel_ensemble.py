@@ -18,14 +18,14 @@ from tqdm import tqdm
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from paths import DATA_ROOT, REPO_ROOT
+from paths import REPO_ROOT, SPLITS_DIR, checkpoint_dir, load_run_config
 import models as frame_models
 import datasets as frame_datasets
 
 REPO_FRAME = REPO_ROOT
-MEL_DIR    = REPO_FRAME / 'weights/frame/Mel_Original_Song_Stratified'
+MEL_DIR    = checkpoint_dir('mel', 'song_stratified')
 ENS_DIR    = REPO_FRAME / 'outputs/ensemble_song_stratified'
-VT_FILE    = DATA_ROOT / 'pansori_version_split/test.txt'
+VT_FILE    = SPLITS_DIR / 'pansori_version_split/test.txt'
 
 DEV       = 'cuda' if torch.cuda.is_available() else 'cpu'
 AUDIO_WIN = int(30 * 16000 / 512)
@@ -83,7 +83,7 @@ def main():
     print(f"VT songs: {len(vt_hashes)}\n")
 
     mel_dirs = discover_fold_dirs(MEL_DIR)
-    ref_cfg  = OmegaConf.load(mel_dirs[1] / 'config.yaml')
+    ref_cfg  = load_run_config(mel_dirs[1] / 'config.yaml')
 
     print("Loading Mel dataset (once)...")
     ds_cls = getattr(frame_datasets, ref_cfg.dataset.name)
@@ -93,7 +93,7 @@ def main():
     mel_ds = ds_cls(**ref_cfg.data, **params)
     print(f"  Loaded {len(mel_ds.loaded_hash)} songs\n")
 
-    splits = build_splits(ref_cfg.train.song_stratified_dir)
+    splits = build_splits(SPLITS_DIR / 'song_stratified')
 
     # Ensemble: aggregate pre-saved vt_frames.npz across folds
     ens_true_all, ens_pred_all = [], []

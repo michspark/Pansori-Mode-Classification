@@ -27,15 +27,15 @@ from pathlib import Path
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from paths import DATA_ROOT, REPO_ROOT
+from paths import DATA_ROOT, REPO_ROOT, checkpoint_dir
 import models
 
 # ── paths ──────────────────────────────────────────────────────────────────────
 AUDIO_PATH  = str(DATA_ROOT / 'Audio_Original/5be7b760-04-이일주-심청가_곽씨_죽음.wav')
 PESTO_PATH  = str(DATA_ROOT / 'Audio_pesto_output/5be7b760-04-이일주-심청가_곽씨_죽음_vocal.f0.csv')
 LABEL_CSV   = str(REPO_ROOT / 'data/Label/label.csv')
-CKPT_PATH   = str(REPO_ROOT / 'weights/frame/Mel_Original_Version/fold1_best_model.pt')
-CONFIG_PATH = str(REPO_ROOT / 'weights/frame/Mel_Original_Version/config.yaml')
+CKPT_PATH   = str(checkpoint_dir('mel') / 'fold1_best_model.pt')
+CONFIG_PATH = str(checkpoint_dir('mel') / 'config.yaml')
 OUT_PNG     = str(REPO_ROOT / 'example_figure.png')
 OUT_PDF     = str(REPO_ROOT / 'example_figure.pdf')
 

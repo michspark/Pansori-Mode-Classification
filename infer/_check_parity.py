@@ -4,8 +4,8 @@ The inference extractors are a second implementation of the same maths. If they
 drift from the dataset classes, the model gets features it was never trained on
 and returns confident nonsense — silently. This is the guard against that.
 
-Only the feature-computing mixins are constructed (MelDataset, CQTDataset,
-ChromaDataset, ...), never the full *FrameDataset — those preload the entire
+Only the feature-computing mixins are constructed (MelDataset, PitchDataset,
+...), never the full *FrameDataset — those preload the entire
 389-song corpus and would make this check take minutes instead of seconds.
 
     python infer/_check_parity.py
@@ -46,30 +46,12 @@ def one(globpat, root):
 
 
 # ── mel: MelDataset.get_mel vs features.mel ──────────────────────────────────
-if (p := one('*.wav', 'Audio')):
+if (p := one('*.wav', 'Audio_Original')):
     md = datasets.MelDataset(sr=16000, window=30, n_fft=2048, hop_length=512,
                              target_bins=40, is_valid=True, aug=False)
     audio = features.load_audio(p, 16000)
     report('mel', md.get_mel(audio)[0],
            features.mel(p, sr=16000, n_fft=2048, hop_length=512, target_bins=40))
-
-# ── CQT: CQTDataset._audio_to_cqt vs features.cqt ────────────────────────────
-if (p := one('*.wav', 'Audio_Original')):
-    cd = datasets.CQTDataset(sr=16000, hop_length=512, n_bins=84,
-                             bins_per_octave=12, is_valid=True, aug=False)
-    audio = features.load_audio(p, 16000)
-    # _audio_to_cqt is defined on the FrameDataset subclass but only uses
-    # mixin attributes, so call it unbound against the mixin instance.
-    report('cqt', datasets.CQTFrameDataset._audio_to_cqt(cd, audio),
-           features.cqt(p, sr=16000, hop_length=512, n_bins=84, bins_per_octave=12))
-
-# ── chroma: ChromaDataset._audio_to_chroma vs features.chroma ────────────────
-if (p := one('*.wav', 'Audio_Original')):
-    chd = datasets.ChromaDataset(sr=16000, n_fft=2048, hop_length=512,
-                                 n_chroma=12, is_valid=True, aug=False)
-    audio = features.load_audio(p, 16000)
-    report('chroma', datasets.ChromaFrameDataset._audio_to_chroma(chd, audio),
-           features.chroma(p, sr=16000, n_fft=2048, hop_length=512, n_chroma=12))
 
 # ── pitch: PitchDataset._load_norm_contour vs features.pitch_contour ─────────
 # Built via __new__ so BaseDataset.__init__ (which wants the label CSV) is skipped.

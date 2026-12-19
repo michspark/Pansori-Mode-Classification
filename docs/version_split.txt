@@ -2,7 +2,7 @@
 PANSORI VERSION SPLIT — train / val / test
 ====================================================================================================
 
-index files : $PANSORI_DATA_ROOT/pansori_version_split/{train,val,test}.txt
+index files : data/splits/pansori_version_split/{train,val,test}.txt
 metadata    : data/Label/label.csv
 config      : train.selection = Version   (trainers.py:297)
 fold        : 1개 (fold_names = ['version'])

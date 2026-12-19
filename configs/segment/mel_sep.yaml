@@ -2,7 +2,7 @@ hydra:
   run:
     dir: .
 
-# Root of the Pansori corpus (audio + fold-split index files). Lives OUTSIDE
+# Root of the Pansori corpus (audio and extracted features). Lives OUTSIDE
 # this repo; the corpus is not distributed with the code.
 #   export PANSORI_DATA_ROOT=/path/to/Pansori_Data
 paths:
@@ -67,7 +67,7 @@ train:
   random_seed: 42
   selection: SharedFold   # SongStratified | SharedFold | KFold | Artist | RandomSplit | Version
   k_folds: 10
-  version_split_dir: "${paths.data_root}/pansori_version_split"
+  version_split_dir: "data/splits/pansori_version_split"
 
 # Cross-validation parameters
 kfold:

@@ -92,19 +92,16 @@ tzdata==2025.2
 urllib3==2.3.0
 wandb==0.19.8
 
-# --- audio feature frontends ------------------------------------------------
-nnAudio==0.3.4              # datasets.py: CQT frontend (CQTFrameDataset)
-
 # --- CultureMERT backbone ---------------------------------------------------
 transformers==4.57.3        # models/CMERT_classifier.py: ntua-slp/CultureMERT-95M
 huggingface-hub==0.36.0
 tokenizers==0.22.1
 safetensors==0.7.0
 
-# --- analysis / figure scripts ----------------------------------------------
+# --- PESTO f0 extraction and MIDI loading -----------------------------------
 # NOTE: `import pesto` is provided by the PyPI package `pesto-pitch`, NOT `pesto`.
-pesto-pitch==2.0.1          # scripts/analysis/contour_visualization.py
-pretty_midi==0.2.11         # scripts/figures/make_pattern_figure.py
+pesto-pitch==2.0.1          # `pesto` CLI: f0 contours for the pesto modality
+pretty_midi==0.2.11         # datasets.py MidiFrameDataset, infer/features.py
 
 # --- optional: data preprocessing -------------------------------------------
 # Only needed to regenerate the pitch-shifted augmentation corpus.

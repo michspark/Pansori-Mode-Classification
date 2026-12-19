@@ -14,11 +14,20 @@ from omegaconf import OmegaConf
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import models                                            # noqa: E402
-from paths import REPO_ROOT                              # noqa: E402
+from paths import REPO_ROOT, checkpoint_dir, resolve_repo_path  # noqa: E402
 
 from features import EXTRACTORS                          # noqa: E402
 
 CLASSES = ['Unknown', '우조', '계면조', '아니리', '창조']
+
+#: Supported representations. `mel_sep` is the same mel front end as `mel`,
+#: trained on source-separated vocals instead of the original mix.
+REPRESENTATIONS = ('mel', 'mel_sep', 'pesto', 'midi', 'cmert')
+
+
+def feature_rep(rep):
+    """Feature family of a representation (mel_sep computes mel features)."""
+    return 'mel' if rep == 'mel_sep' else rep
 
 #: Nominal output frame rate per representation. Used only as a fallback —
 #: fps_for() below derives the real value from the checkpoint's own config,
@@ -26,10 +35,7 @@ CLASSES = ['Unknown', '우조', '계면조', '아니리', '창조']
 #: otherwise get correct predictions with wrong timestamps.
 FPS = {
     'mel':    16000 / 512,      # 31.25
-    'cqt':    16000 / 512,
-    'chroma': 16000 / 512,
     'pesto':  20.0,
-    'crepe':  20.0,
     'midi':   10.0,
     'cmert':  24000 / 320,      # 75.0
 }
@@ -38,10 +44,7 @@ FPS = {
 #: Must stay in sync with the signatures in datasets.py.
 _DEFAULTS = {
     'mel':    dict(sr=16000, n_fft=2048, hop_length=512, target_bins=40),
-    'cqt':    dict(sr=16000, hop_length=512, n_bins=84, bins_per_octave=12),
-    'chroma': dict(sr=16000, n_fft=2048, hop_length=512, n_chroma=12),
     'pesto':  dict(sr=100, frame_rate=20, threshold=0.8),
-    'crepe':  dict(sr=100, frame_rate=20, threshold=0.8),
     'midi':   dict(fs=10),
     'cmert':  dict(sr=24000),
 }
@@ -50,7 +53,7 @@ _DEFAULTS = {
 def feature_kwargs(rep, params):
     """Feature settings for `rep`, taken from the checkpoint's config where
     present and from the dataset-class default otherwise."""
-    return {k: params.get(k, d) for k, d in _DEFAULTS[rep].items()}
+    return {k: params.get(k, d) for k, d in _DEFAULTS[feature_rep(rep)].items()}
 
 
 def window_frames_for(rep, params):
@@ -67,9 +70,10 @@ def window_frames_for(rep, params):
     """
     kw = feature_kwargs(rep, params)
     window = params.window
-    if rep in ('mel', 'cqt', 'chroma'):
+    rep = feature_rep(rep)
+    if rep == 'mel':
         return window * kw['sr'] // kw['hop_length']
-    if rep in ('pesto', 'crepe'):
+    if rep == 'pesto':
         return window * kw['frame_rate']
     if rep == 'midi':
         return window * kw['fs']
@@ -81,9 +85,10 @@ def window_frames_for(rep, params):
 def fps_for(rep, params):
     """Model output frame rate implied by the checkpoint's own config."""
     kw = feature_kwargs(rep, params)
-    if rep in ('mel', 'cqt', 'chroma'):
+    rep = feature_rep(rep)
+    if rep == 'mel':
         return kw['sr'] / kw['hop_length']
-    if rep in ('pesto', 'crepe'):
+    if rep == 'pesto':
         return float(kw['frame_rate'])
     if rep == 'midi':
         return float(kw['fs'])
@@ -111,8 +116,8 @@ def load_run(run_dir, device, fold=None, fallback_config=None, config=None, rep=
     config.yaml next to them; `fallback_config` (this repo's config for that
     representation) covers those. `config` overrides everything.
     """
-    run_dir = Path(run_dir)
-    cfg_path = Path(config) if config else run_dir / 'config.yaml'
+    run_dir = resolve_repo_path(run_dir)
+    cfg_path = resolve_repo_path(config) if config else run_dir / 'config.yaml'
     if not cfg_path.exists():
         if fallback_config and Path(fallback_config).exists():
             cfg_path = Path(fallback_config)
@@ -135,11 +140,9 @@ def load_run(run_dir, device, fold=None, fallback_config=None, config=None, rep=
             hint = ("\n  It looks like a parent of several run directories. Pick one:\n"
                     + "\n".join(f"    {d}" for d in sorted({q.parent for q in nested})))
         elif not run_dir.exists():
-            cfg_name = Path(FALLBACK_CONFIG[rep]).stem if rep in FALLBACK_CONFIG else '<config>'
-            hint = (f"\n  {run_dir} does not exist. No {rep or 'such'} checkpoint ships with "
-                    f"this repo — train one first:\n"
-                    f"    python train.py --config-name {cfg_name}\n"
-                    f"  then pass its run directory with --run_dir.")
+            hint = (f"\n  {run_dir} does not exist. Download the released checkpoints:\n"
+                    f"    bash scripts/download_weights.sh {rep or ''}\n"
+                    f"  or pass your own training run directory with --run_dir.")
         raise SystemExit(
             f"\nNo fold*_best_model.pt in {run_dir}"
             + (f" for fold {fold}" if fold else "") + hint + "\n")
@@ -236,7 +239,7 @@ def summarise(df, fps, name):
 
 
 def clean_stem(path):
-    """`song.f0.csv` -> `song`. PESTO/CREPE outputs carry a double extension, so
+    """`song.f0.csv` -> `song`. PESTO outputs carry a double extension, so
     Path.stem alone would leave a stray `.f0` in every output filename."""
     s = Path(path).stem
     return s[:-3] if s.endswith('.f0') else s
@@ -261,23 +264,21 @@ def collect_inputs(paths, suffixes):
 #: Repo config used when a checkpoint directory has no config.yaml of its own
 #: (checkpoints inherited from the standalone MIDI repo, mainly).
 FALLBACK_CONFIG = {
-    'mel':    'configs/frame/mel_base.yaml',
-    'cqt':    'configs/frame/cqt_base.yaml',
-    'chroma': 'configs/frame/chroma_base.yaml',
-    'pesto':  'configs/frame/pesto_best.yaml',
-    'crepe':  'configs/frame/crepe_best.yaml',
-    'midi':   'configs/frame/midi.yaml',
-    'cmert':  'configs/frame/cmert.yaml',
+    'mel':     'configs/frame/mel.yaml',
+    'mel_sep': 'configs/frame/mel_sep.yaml',
+    'pesto':   'configs/frame/pesto.yaml',
+    'midi':    'configs/frame/midi.yaml',
+    'cmert':   'configs/frame/cmert.yaml',
 }
 
 
-def build_parser(rep, default_run_dir, extra_help=''):
+def build_parser(rep, default_run_dir=None, extra_help=''):
     p = argparse.ArgumentParser(
         description=f"Frame-level pansori mode inference from the '{rep}' representation. {extra_help}",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     p.add_argument('input', nargs='+',
-                   help=f'input file(s) or directory; expects {EXTRACTORS[rep][1]}')
-    p.add_argument('--run_dir', default=str(default_run_dir),
+                   help=f'input file(s) or directory; expects {EXTRACTORS[feature_rep(rep)][1]}')
+    p.add_argument('--run_dir', default=str(default_run_dir or checkpoint_dir(rep)),
                    help='training run directory (config.yaml + fold*_best_model.pt)')
     p.add_argument('--fold', type=int, default=None,
                    help='which fold checkpoint to use (default: lowest available)')
@@ -292,7 +293,7 @@ def build_parser(rep, default_run_dir, extra_help=''):
 
 def run_single_representation(rep, args, _unused=None):
     """Shared main() body for the single-representation scripts."""
-    extractor, suffixes = EXTRACTORS[rep]
+    extractor, suffixes = EXTRACTORS[feature_rep(rep)]
     model, cfg, ckpt = load_run(args.run_dir, args.device, args.fold,
                                 fallback_config=REPO_ROOT / FALLBACK_CONFIG[rep],
                                 config=args.config, rep=rep)

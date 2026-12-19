@@ -2,7 +2,7 @@ hydra:
   run:
     dir: .
 
-# Root of the Pansori corpus (audio + fold-split index files). Lives OUTSIDE
+# Root of the Pansori corpus (audio and extracted features). Lives OUTSIDE
 # this repo; the corpus is not distributed with the code.
 #   export PANSORI_DATA_ROOT=/path/to/Pansori_Data
 paths:
@@ -15,16 +15,16 @@ data:
 
 # Dataset configuration
 dataset:
-  name: "PitchSegmentDataset"
+  name: "PitchFrameDataset"
   params:
-    num_classes: 3
+    num_classes: 5
     frame_rate: 20
-    window: 20
+    window: 30
     threshold: 0.0
     aug: True
 
 model:
-  name: "SegConv1DGRU"
+  name: "Conv1DGRU"
   params:
     num_layers: 3
     in_channels: 2
@@ -33,9 +33,9 @@ model:
     use_gradual_size: False
 
     kernel_size: 3
-    pool_size: 2 # False
+    pool_size: False
     dilation: 1
-    cnn_dropout: 0.0
+    cnn_dropout: 0
 
     num_gru: 3
     hidden_dim: 128
@@ -49,21 +49,30 @@ model:
 loss:
   name: FocalLoss
   params:
-    alpha: 1
-    gamma: 0
-    ignore_index: -100
+    gamma: 2.0
+    ignore_index: 0
+    weights:
+    - 0.3
+    - 3.0
+    - 1.0
+    - 1.5
+    - 3.0
 
 # Training parameters
 train:
-  trainer: "SegmentTrainer"
+  trainer: "FrameTrainer"
   lr: 5e-4
   batch_size: 32
-  num_iterations: 5000
+  num_iterations: 10000
   eval_interval: 200
   save_interval: 1000
   random_seed: 42
-  selection: Artist # SongStratified # KFold
-  version_split_dir: "${paths.data_root}/pansori_version_split"
+  selection: Version   # SongStratified | SharedFold | KFold | Artist | RandomSplit | Version
+  shared_fold_dir:
+  song_stratified_dir: "data/splits/song_stratified"
+  version_split_dir: "data/splits/pansori_version_split"
+  k_folds: 10
+  target_folds: null  # e.g. [1] or [1,2,3] to run only specific folds; null = run all
 
 # Cross-validation parameters
 kfold:
@@ -71,6 +80,9 @@ kfold:
   shuffle: True
   random_state: ${train.random_seed}
 
+filter:
+  sigma: 5
+
 # Directory paths
 dir:
-  save_dir: "weights/artist"
+  save_dir: "weights/frame"

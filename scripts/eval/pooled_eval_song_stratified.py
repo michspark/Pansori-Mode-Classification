@@ -29,6 +29,7 @@ from tqdm import tqdm
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from paths import checkpoint_dir, load_run_config, resolve_repo_path
 import models
 import datasets
 
@@ -165,13 +166,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description='Song-stratified 10-fold의 전체 데이터셋 pooled 성능 계산')
     parser.add_argument('--strat_dir', type=str,
-                        default='weights/cmert/layer08_song_stratified',
+                        default=str(checkpoint_dir('cmert', 'song_stratified')),
                         help='fold별 run 디렉토리와 test_metrics/가 들어있는 상위 디렉토리')
     parser.add_argument('--out_name', type=str, default='pooled_test_metrics.csv',
                         help='--strat_dir 아래에 저장할 결과 CSV 파일명')
     args = parser.parse_args()
 
-    strat_dir = Path(args.strat_dir).resolve()
+    strat_dir = resolve_repo_path(args.strat_dir).resolve()
     fold_to_run_dir = load_fold_run_dirs(strat_dir)
     print(f"Strat dir : {strat_dir}")
     print(f"Device    : {DEVICE}")
@@ -179,7 +180,7 @@ def main() -> None:
 
     # dataset config는 모든 fold가 동일하므로 첫 fold의 config로 한 번만 만든다
     first_fold = min(fold_to_run_dir.keys())
-    base_config = OmegaConf.load(fold_to_run_dir[first_fold] / 'config.yaml')
+    base_config = load_run_config(fold_to_run_dir[first_fold] / 'config.yaml')
     dataset = build_dataset(base_config)
     print(f"Dataset   : {base_config.dataset.name}, {len(dataset.loaded_hash)} songs indexed\n")
 
@@ -189,7 +190,7 @@ def main() -> None:
     total_segments = 0
 
     for fold_number, run_dir in fold_to_run_dir.items():
-        fold_config = OmegaConf.load(run_dir / 'config.yaml')
+        fold_config = load_run_config(run_dir / 'config.yaml')
         weight_path = run_dir / f'fold{fold_number}_best_model.pt'
         test_keys = load_fold_test_keys(run_dir, fold_number)
 

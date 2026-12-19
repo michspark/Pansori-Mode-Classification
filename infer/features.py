@@ -47,35 +47,12 @@ def mel(path, sr=16000, n_fft=2048, hop_length=512, target_bins=40, **_):
     return AmplitudeToDB()(m) / 100                      # (target_bins, T)
 
 
-# ── CQT (mirrors CQTDataset._audio_to_cqt) ────────────────────────────────────
-
-def cqt(path, sr=16000, hop_length=512, n_bins=84, bins_per_octave=12, **_):
-    from nnAudio.features.cqt import CQT
-    audio = load_audio(path, sr)
-    tf = CQT(sr=sr, hop_length=hop_length, fmin=32.7, n_bins=n_bins,
-             bins_per_octave=bins_per_octave, filter_scale=1, norm=1,
-             window='hann', center=True, pad_mode='reflect',
-             trainable=False, output_format='Magnitude', verbose=False)
-    return torch.log1p(tf(audio).squeeze(0) * 1000)      # (n_bins, T)
-
-
-# ── chroma (mirrors ChromaDataset._audio_to_chroma) ───────────────────────────
-
-def chroma(path, sr=16000, n_fft=2048, hop_length=512, n_chroma=12, **_):
-    from torchaudio.transforms import Spectrogram
-    from nnAudio.librosa_functions import chroma as chroma_filterbank
-    audio = load_audio(path, sr)
-    spec = Spectrogram(n_fft=n_fft, hop_length=hop_length, power=1.0)(audio).squeeze(0)
-    w = torch.from_numpy(chroma_filterbank(sr=sr, n_fft=n_fft, n_chroma=n_chroma))
-    return torch.log1p(torch.matmul(w, spec) * 1000)     # (n_chroma, T)
-
-
 # ── pitch contour (mirrors PitchDataset._load_norm_contour) ───────────────────
 
 def pitch_contour(path, sr=100, frame_rate=20, threshold=0.8, **_):
     """f0 CSV -> (2, T) = [tonic-normalised MIDI, confidence], subsampled to
     `frame_rate`. The CSV must have `frequency` (Hz) and `confidence` columns at
-    `sr` Hz (100 Hz for both PESTO and CREPE output).
+    `sr` Hz (100 Hz, i.e. PESTO's default 10 ms step).
 
     Tonic normalisation is why a raw CSV cannot be fed to the model directly:
     the tonic is the most common rounded MIDI value among confident frames, and
@@ -120,10 +97,7 @@ def cmert_waveform(path, sr=24000, **_):
 
 EXTRACTORS = {
     'mel':    (mel,            ('.wav', '.mp3', '.flac')),
-    'cqt':    (cqt,            ('.wav', '.mp3', '.flac')),
-    'chroma': (chroma,         ('.wav', '.mp3', '.flac')),
     'pesto':  (pitch_contour,  ('.csv',)),
-    'crepe':  (pitch_contour,  ('.csv',)),
     'midi':   (piano_roll,     ('.mid', '.midi')),
     'cmert':  (cmert_waveform, ('.wav', '.mp3', '.flac')),
 }

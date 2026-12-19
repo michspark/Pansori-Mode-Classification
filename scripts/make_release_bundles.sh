@@ -60,9 +60,6 @@ if [ -d "$CMERT_SS" ]; then
     bundle cmert_song_stratified_weights_part1 "${CMERT_RUNS[@]:0:$half}" "$CMERT_SS/test_metrics"
     bundle cmert_song_stratified_weights_part2 "${CMERT_RUNS[@]:$half}"
 fi
-bundle cqt_weights      weights/frame/CQT_Version weights/frame/CQT_Song_Stratified
-bundle chroma_weights   weights/frame/Chroma_Version weights/frame/Chroma_Song_Stratified
-bundle crepe_weights    weights/frame/Crepe_Version weights/frame/Crepe_Song_Stratified
 
 # annotations are small and useful on their own
 tar czf "$OUT/labels.tar.gz" data/Label

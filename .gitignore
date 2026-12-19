@@ -37,7 +37,6 @@ venv/
 # ── Corpus lives outside the repo (see PANSORI_DATA_ROOT in the README) ───────
 Audio/
 PestoPitch/
-CrepePitch/
 SeparatedAudio/
 PitchShiftedAudio/
 difficult_segments_collection/

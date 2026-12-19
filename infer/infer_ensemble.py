@@ -1,24 +1,22 @@
-"""Soft-voting ensemble inference across representations.
+"""Soft-voting ensemble inference: mel (original mix) + PESTO f0 + MIDI.
 
-This is the scriptable form of what viewer/app.py's run_ensemble() does: given
-one song's audio / f0 contour / MIDI, run each modality, align every stream onto
-the slowest frame rate, and average the probabilities.
-
-Each modality reads a different file, so inputs are given per modality rather
-than as one path:
+This is the default way to run the model on your own recordings. Given one
+song's audio, f0 contour and transcribed MIDI, it runs each modality's
+version-split checkpoint, aligns every stream onto the slowest frame rate, and
+averages the class probabilities:
 
     python infer/infer_ensemble.py \\
         --mel   song.wav \\
         --pesto song.f0.csv \\
         --midi  song.mid
 
-Any subset works — pass only what you have, and the weights renormalise over the
-modalities actually present:
+By default every modality given gets the same weight (a plain average);
+--weights sets them explicitly. Any subset works -- pass only what you have:
 
-    python infer/infer_ensemble.py --pesto song.f0.csv --midi song.mid
+    python infer/infer_ensemble.py --mel song.wav --midi song.mid
 
 Alignment target is the slowest modality present (MIDI at 10 fps if included,
-otherwise PESTO/CREPE at 20 fps, otherwise the audio rate). Everything is pooled
+otherwise PESTO at 20 fps, otherwise mel at 31.25 fps). Everything is pooled
 onto that rate before voting, which is why the per-modality models are all
 trained on exact 30 s windows.
 """
@@ -29,22 +27,18 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import (CLASSES, FALLBACK_CONFIG, align_to_fps, default_device,
-                     clean_stem, feature_kwargs, fps_for, load_run, sliding_inference,
-                     window_frames_for,
-                     summarise, write_predictions)
+from _common import (CLASSES, FALLBACK_CONFIG, REPO_ROOT, align_to_fps, checkpoint_dir,
+                     clean_stem, default_device, feature_kwargs, fps_for, load_run,
+                     sliding_inference, summarise, window_frames_for, write_predictions)
 from features import EXTRACTORS
 
-#: modality -> default checkpoint directory. Feature settings and frame rates
-#: come from each checkpoint's own config via _common.feature_kwargs/fps_for.
-DEFAULT_RUN_DIR = {
-    'mel':    'weights/frame/Mel_Original_Version',
-    'pesto':  'weights/frame/Pesto_Version',
-    'midi':   'weights/midi/MIDI_Version/23-43-24',
-    'cmert':  'weights/cmert/layer08_10k_version/layer08/0803_0024_Audio_Original_CMERTClassifier_CMERTFrameDataset',
-    'cqt':    'weights/frame/CQT_Version',
-    'chroma': 'weights/frame/Chroma_Version',
-    'crepe':  'weights/frame/Crepe_Version',
+#: Ensemble members, in --weights order.
+ENSEMBLE = ('mel', 'pesto', 'midi')
+
+INPUT_HELP = {
+    'mel':   'audio file (.wav/.mp3/.flac), original mix',
+    'pesto': 'PESTO f0 CSV (frequency + confidence at 100 Hz)',
+    'midi':  'transcribed MIDI file (.mid)',
 }
 
 
@@ -53,14 +47,14 @@ def main():
     p = argparse.ArgumentParser(
         description=__doc__.split('\n\n')[0],
         formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
-    for rep in DEFAULT_RUN_DIR:
-        p.add_argument(f'--{rep}', metavar='FILE', default=None,
-                       help=f'input file for the {rep} modality')
-        p.add_argument(f'--{rep}_dir', metavar='DIR', default=DEFAULT_RUN_DIR[rep],
-                       help=f'{rep} run directory')
+    for rep in ENSEMBLE:
+        p.add_argument(f'--{rep}', metavar='FILE', default=None, help=INPUT_HELP[rep])
+    for rep in ENSEMBLE:
+        p.add_argument(f'--{rep}_dir', metavar='DIR', default=str(checkpoint_dir(rep)),
+                       help=f'{rep} checkpoint run directory (default: released version-split model)')
     p.add_argument('--weights', nargs='+', type=float, default=None,
-                   help='one weight per active modality, in the order listed by '
-                        '--help (default: equal weights). Renormalised to sum to 1.')
+                   help='one weight per given modality, in the order mel, pesto, midi '
+                        '(default: equal weights). Renormalised to sum to 1.')
     p.add_argument('--out', default='outputs/infer')
     p.add_argument('--name', default=None, help='output stem (default: from the first input)')
     p.add_argument('--fold', type=int, default=None)
@@ -70,9 +64,9 @@ def main():
                    help='also write each modality\'s own per-frame CSV')
     args = p.parse_args()
 
-    active = [r for r in DEFAULT_RUN_DIR if getattr(args, r) is not None]
+    active = [r for r in ENSEMBLE if getattr(args, r) is not None]
     if not active:
-        raise SystemExit("No modality given. Pass at least one, e.g. --pesto song.f0.csv")
+        p.error("no input given. Pass at least one of --mel, --pesto, --midi")
 
     if args.weights:
         if len(args.weights) != len(active):
@@ -97,15 +91,12 @@ def main():
             raise SystemExit(f"--{rep} expects {suffixes}, got {path.name}")
         model, cfg, ckpt = load_run(
             run_dir, args.device, args.fold,
-            fallback_config=Path(__file__).resolve().parents[1] / FALLBACK_CONFIG[rep],
+            fallback_config=REPO_ROOT / FALLBACK_CONFIG[rep],
             rep=rep)
         feat = extractor(path, **feature_kwargs(rep, cfg.dataset.params))
         fps = fps_for(rep, cfg.dataset.params)
         win = window_frames_for(rep, cfg.dataset.params)
-        probs = sliding_inference(model, feat, win, args.device,
-                                  sample_domain=(rep == 'cmert'))
-        if rep == 'cmert':
-            probs = probs[:int(feat.shape[1] / 320)]
+        probs = sliding_inference(model, feat, win, args.device)
         per_rep[rep] = (probs, fps)
         print(f"  {rep:7s} {path.name:36s} -> {probs.shape[0]:6d} frames @ {fps:.4g} fps")
         if args.keep_individual:

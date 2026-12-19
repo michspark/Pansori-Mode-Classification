@@ -1,13 +1,11 @@
 """
-Test-only script for frame-based models (Mel_Separated, Chroma, CQT, etc.)
+Test-only script for frame-based models (mel, mel_sep, pesto, cmert).
 Loads saved config.yaml + best model weights, runs evaluate_test(), saves test_results.csv
 with prob_* columns (requires trainers.py to have the prob_ patch applied).
 
 Usage:
-    cd /path/to/PansoriModeChangeDetection
-    python scripts/eval/run_test_only.py --model_dir weights/frame/Verstion_Stratified/0410_Mel_Separated_Version
-    python scripts/eval/run_test_only.py --model_dir weights/frame/Verstion_Stratified/0410_Chroma_Version
-    python scripts/eval/run_test_only.py --model_dir weights/frame/Verstion_Stratified/0410_CQT_Version
+    python scripts/eval/run_test_only.py --model_dir weights/frame/Mel_Original_Version
+    python scripts/eval/run_test_only.py --model_dir weights/frame/Mel_Sep_Version
 """
 
 import os
@@ -28,6 +26,7 @@ from torch.utils.data import DataLoader
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from paths import load_run_config, resolve_repo_path
 import models
 import losses
 import trainers
@@ -60,7 +59,7 @@ def main():
     parser.add_argument('--fold', type=int, default=1, help='Fold number (default: 1)')
     args = parser.parse_args()
 
-    model_dir = Path(args.model_dir)
+    model_dir = resolve_repo_path(args.model_dir)
     fold = args.fold
     config_path = model_dir / 'config.yaml'
     weight_path = model_dir / f'fold{fold}_best_model.pt'
@@ -74,7 +73,7 @@ def main():
     print(f"Output    : {out_dir}")
 
     # ── Load config ───────────────────────────────────────────────────────────
-    cfg = OmegaConf.load(config_path)
+    cfg = load_run_config(config_path)
 
     # ── Dataset ───────────────────────────────────────────────────────────────
     dataset_class = getattr(datasets, cfg.dataset.name)

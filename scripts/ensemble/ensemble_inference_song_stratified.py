@@ -9,7 +9,6 @@ MIDI fold checkpoints (fold{k}_best_model.pt) are discovered recursively
 under --midi_dir.
 
 Usage:
-    cd /path/to/PansoriModeChangeDetection
     # Mel + MIDI + Pesto (default)
     python scripts/ensemble/ensemble_inference_song_stratified.py
     # Mel + Pesto only (disable MIDI)
@@ -41,7 +40,7 @@ from tqdm import tqdm
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from paths import DATA_ROOT, REPO_ROOT
+from paths import REPO_ROOT, SPLITS_DIR, checkpoint_dir, load_run_config, resolve_repo_path
 
 import matplotlib
 matplotlib.use('Agg')
@@ -53,8 +52,8 @@ from trainers import plot_posteriorgram
 
 REPO_FRAME = REPO_ROOT
 
-MEL_DIR   = REPO_FRAME / 'weights/frame/Mel_Original_Song_Stratified'
-PESTO_DIR = REPO_FRAME / 'weights/frame/Pesto_Song_Stratified'
+MEL_DIR   = checkpoint_dir('mel', 'song_stratified')
+PESTO_DIR = checkpoint_dir('pesto', 'song_stratified')
 OUT_DIR   = REPO_FRAME / 'outputs/ensemble_song_stratified'
 
 CLASSES          = ['Unknown', '우조', '계면조', '아니리', '창조']
@@ -121,7 +120,7 @@ def discover_midi_ckpts(midi_dir: Path) -> dict[int, Path]:
 # ── Model loading ─────────────────────────────────────────────────────────────
 
 def load_frame_model(model_dir: Path, device: str):
-    cfg = OmegaConf.load(model_dir / 'config.yaml')
+    cfg = load_run_config(model_dir / 'config.yaml')
     fold_num = cfg.train.target_folds[0]
     weight_file = model_dir / f'fold{fold_num}_best_model.pt'
     model_class = getattr(frame_models, cfg.model.name)
@@ -280,7 +279,7 @@ def main():
                         metavar='W',
                         help='Soft voting weights. 2 values for Mel+Pesto, '
                              '3 values for Mel+MIDI+Pesto (must sum to 1).')
-    default_midi_dir = str(REPO_FRAME / 'weights/midi/MIDI_Song_Stratified')
+    default_midi_dir = str(checkpoint_dir('midi', 'song_stratified'))
     parser.add_argument('--midi_dir', type=str, default=default_midi_dir,
                         help=f'Directory containing fold{{k}}_best_model.pt files '
                              f'(searched recursively). Default: {default_midi_dir}')
@@ -294,7 +293,7 @@ def main():
 
     midi_ckpt_map: dict[int, Path] = {}
     if not args.no_midi and args.midi_dir:
-        midi_ckpt_map = discover_midi_ckpts(Path(args.midi_dir))
+        midi_ckpt_map = discover_midi_ckpts(resolve_repo_path(args.midi_dir))
         if not midi_ckpt_map:
             raise FileNotFoundError(f"No fold*_best_model.pt found under {args.midi_dir}")
         print(f"Found MIDI checkpoints for folds: {sorted(midi_ckpt_map.keys())}")
@@ -318,8 +317,8 @@ def main():
     print(f"Device     : {DEV}\n")
 
     # ── Discover fold model directories ──────────────────────────────────────
-    mel_fold_dirs   = discover_fold_dirs(Path(args.mel_dir))
-    pesto_fold_dirs = discover_fold_dirs(Path(args.pesto_dir))
+    mel_fold_dirs   = discover_fold_dirs(resolve_repo_path(args.mel_dir))
+    pesto_fold_dirs = discover_fold_dirs(resolve_repo_path(args.pesto_dir))
     assert mel_fold_dirs.keys() == pesto_fold_dirs.keys(), \
         "Mel and Pesto fold sets don't match"
 
@@ -335,7 +334,7 @@ def main():
         print(f"MIDI config loaded  fs={midi_fs}  window={midi_win} frames\n")
 
     # ── Load VT hashes (version test 18 songs) ───────────────────────────────
-    vt_file = DATA_ROOT / 'pansori_version_split/test.txt'
+    vt_file = SPLITS_DIR / 'pansori_version_split/test.txt'
     vt_hashes = {l.strip().split('-')[0] for l in vt_file.read_text().splitlines() if l.strip()}
     print(f"Version test songs: {len(vt_hashes)}\n")
 
@@ -373,7 +372,7 @@ def main():
         fold_use_midi = fold_midi_model is not None
 
         # ── Reconstruct test split from song_stratified_dir ───────────────────
-        song_strat_dir = Path(mel_cfg.train.song_stratified_dir)
+        song_strat_dir = SPLITS_DIR / 'song_stratified'
         splits      = build_song_stratified_splits(song_strat_dir)
         test_lines  = splits[fold - 1]['test']              # full lines
         test_keys   = [ln.split('-')[0] for ln in test_lines]  # hash prefixes

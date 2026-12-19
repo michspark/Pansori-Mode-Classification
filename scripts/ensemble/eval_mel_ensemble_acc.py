@@ -21,12 +21,12 @@ from tqdm import tqdm
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from paths import REPO_ROOT
+from paths import REPO_ROOT, SPLITS_DIR, checkpoint_dir, load_run_config
 import models as frame_models
 import datasets as frame_datasets
 
 REPO_FRAME = REPO_ROOT
-MEL_DIR    = REPO_FRAME / 'weights/frame/Mel_Original_Song_Stratified'
+MEL_DIR    = checkpoint_dir('mel', 'song_stratified')
 ENS_DIR    = REPO_FRAME / 'outputs/ensemble_song_stratified'
 DEV        = 'cuda' if torch.cuda.is_available() else 'cpu'
 
@@ -87,7 +87,7 @@ def masked_acc(y_true, y_pred):
 def main():
     mel_dirs = discover_fold_dirs(MEL_DIR)
     # Use fold 1 config to load the dataset (all folds share same data)
-    ref_cfg = OmegaConf.load(mel_dirs[1] / 'config.yaml')
+    ref_cfg = load_run_config(mel_dirs[1] / 'config.yaml')
 
     print("Loading Mel dataset (once)...")
     ds_cls = getattr(frame_datasets, ref_cfg.dataset.name)
@@ -97,7 +97,7 @@ def main():
     mel_ds = ds_cls(**ref_cfg.data, **params)
     print(f"  Loaded {len(mel_ds.loaded_hash)} songs\n")
 
-    song_strat_dir = ref_cfg.train.song_stratified_dir
+    song_strat_dir = SPLITS_DIR / 'song_stratified'
     splits = build_splits(song_strat_dir)
 
     mel_accs, ens_accs = [], []

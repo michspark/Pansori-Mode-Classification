@@ -2,7 +2,7 @@
 PANSORI SONG-STRATIFIED 10-FOLD
 ====================================================================================================
 
-index files : $PANSORI_DATA_ROOT/song_stratified/{ch,hb,jb,sc,sg}_{1,2}.txt
+index files : data/splits/song_stratified/{ch,hb,jb,sc,sg}_{1,2}.txt
 metadata    : data/Label/label.csv
 config      : train.selection = SongStratified   (trainers.py:212)
 fold        : 10개 (바탕 5 × 반쪽 교대 2)

@@ -15,10 +15,10 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PANSORI_DATA_ROOT="${PANSORI_DATA_ROOT:-$REPO_ROOT/../Pansori_Data}"
 cd "$REPO_ROOT"
 
-FOLD_DIR="$PANSORI_DATA_ROOT/song_stratified"
-MIDI_DIR="$REPO_ROOT/weights/midi/MIDI_Song_Stratified"
-MEL_DIR="$REPO_ROOT/weights/frame/Mel_Original_Song_Stratified"
-PESTO_DIR="$REPO_ROOT/weights/frame/Pesto_Song_Stratified"
+FOLD_DIR="$REPO_ROOT/data/splits/song_stratified"
+MIDI_DIR="${PANSORI_WEIGHTS_DIR:-$REPO_ROOT/weights}/midi/MIDI_Song_Stratified"
+MEL_DIR="${PANSORI_WEIGHTS_DIR:-$REPO_ROOT/weights}/frame/Mel_Original_Song_Stratified"
+PESTO_DIR="${PANSORI_WEIGHTS_DIR:-$REPO_ROOT/weights}/frame/Pesto_Song_Stratified"
 OUT_DIR="$REPO_ROOT/outputs/ensemble_song_stratified"
 SLEEP_SEC=5
 TARGET_FOLDS=""       # comma-separated, e.g. "1,2,3" — empty means all 10
